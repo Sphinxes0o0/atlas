@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""atlas_coverage.py — Report coverage of raw/github/relay-neuron/ against sources/.
+"""atlas_coverage.py — Report coverage of raw/github/relay-neuron/research/ against sources/.
 
 Atlas-specific variant of pyramid's pdf_coverage.py. Atlas has no raw/PDFs/;
-its sole source layer is `raw/github/relay-neuron/` (a research archive cloned
+its sole source layer is `raw/github/relay-neuron/research/` (a research archive cloned
 from Sphinxes0o0/relay-neuron).
 
 Matching strategy (since relay-neuron files are Git LFS pointer files and
@@ -13,9 +13,8 @@ the ingest workflow never computes md5s):
   2. Fall back to source-page basename matching the nearest subdir
      (e.g. `relay-neuron-nutrition.md` ↔ `research/nutrition/`) — this
      recovers pages whose `path:` is missing or wrong.
-  3. Files at `raw/github/relay-neuron/research/` root (not in any subdir)
-     are matched to the page that claims to be the umbrella overview
-     (relay-neuron-overview.md) or any page that omits a path.
+   3. Pages pointing to the archive or research root only claim individual
+      research files explicitly cited in their Markdown.
 
 Output categories:
   - covered:     raw md is "claimed" by ≥1 source page
@@ -38,6 +37,7 @@ from typing import Dict, List, Set, Tuple
 
 ATLAS = Path(__file__).resolve().parent.parent
 RAW_GH = ATLAS / "raw" / "github" / "relay-neuron"
+RESEARCH = RAW_GH / "research"
 SOURCES = ATLAS / "sources"
 
 PATH_RE = re.compile(r"^path:\s*(.+)$", re.M)
@@ -47,15 +47,9 @@ TITLE_RE = re.compile(r'^title:\s*"?(.+?)"?\s*$', re.M)
 
 
 def collect_raw_mds() -> Dict[Path, str]:
-    """Return {md_path: relpath_str} for all .md under raw/github/relay-neuron/.
-
-    Excludes top-level meta files (AGENT.md, CLAUDE.md, README.md, etc.)
-    since they aren't research data.
-    """
+    """Count Markdown under research/ only, excluding archive tooling and metadata."""
     out: Dict[Path, str] = {}
-    if not RAW_GH.exists():
-        return out
-    for p in RAW_GH.rglob("*.md"):
+    for p in RESEARCH.rglob("*.md"):
         if p.is_file():
             out[p] = str(p.relative_to(ATLAS))
     return out
@@ -125,7 +119,14 @@ def coverage_report() -> dict:
         claimed: List[Path] = []
         if sp["path_field"]:
             d = resolve_path_field_to_dir(sp["path_field"])
-            if d is not None:
+            if d in (RAW_GH, RESEARCH):
+                text = (ATLAS / sp["md"]).read_text(errors="ignore")
+                claimed = [
+                    p for p in raw_mds
+                    if p.relative_to(RAW_GH).as_posix() in text
+                    or (p.parent == RESEARCH and f"`{p.name}`" in text)
+                ]
+            elif d is not None:
                 for p in raw_mds:
                     try:
                         p.relative_to(d)  # raises if not under d
@@ -150,8 +151,8 @@ def coverage_report() -> dict:
         topic = m.group(1)
         # Try a few candidate subdirs under research/
         candidate_subdirs = [
-            RAW_GH / "research" / topic,
-            RAW_GH / "research" / topic.replace("-", "_"),
+            RESEARCH / topic,
+            RESEARCH / topic.replace("-", "_"),
         ]
         for d in candidate_subdirs:
             if d.is_dir():
@@ -222,7 +223,7 @@ def print_report(r: dict) -> None:
     cov = r["covered_raw"]
     pct = 100 * cov / total if total else 0
     print(f"=== Atlas source coverage ===")
-    print(f"Source layer:        raw/github/relay-neuron/")
+    print(f"Source layer:        {RESEARCH.relative_to(ATLAS)}/")
     print(f"Total raw .md files: {total}")
     print(f"Covered:             {cov}  ({pct:.1f}%)")
     print(f"Orphan raw:          {r['orphan_raw_count']}  "
