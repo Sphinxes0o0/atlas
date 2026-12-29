@@ -1,121 +1,25 @@
-# AGENT.md — Atlas Exercise Science Wiki
+# Atlas 维护指南
 
-> 运动科学知识库维护手册。LLM agent 根据此文件维护 wiki。
-> 从 pyramid（通用技术知识库）拆分而来，专注运动科学/运动健康领域。
+Atlas 是独立的运动科学 Markdown 站点。仓库根目录即 VitePress 源目录。技术文章链接到 [Notes](https://sphinxes0o0.github.io/notes/)，两站独立构建、发布。
 
----
+## 内容与来源
 
-## 领域
+1. 在 `raw/github/relay-neuron/` 只读查阅原始资料。保留原始研究、附件和历史记录；不要向 `public/` 复制它们。
+2. 在 `sources/` 整理可公开的研究摘要，注明研究时间、人群、适用范围和局限。保留 `type: source`、`source-type`、`title`、`created`、`path` 和 `summary` 等 YAML 字段。同步更新[来源索引](sources/index.md)。
+3. 在主题目录下添加或修订 `<slug>.md`，采用小写短横线文件名、单一一级标题，保留 `type: entity`、`tags`、`created`、`updated` 和 `sources` 等元数据。正文用相对 Markdown 链接引用摘要和相关概念，例如从训练页链接到 `../physiology/vo2max.md`。不要把个案、关联性研究写成处方。
+4. 更新主题 `index.md`。侧栏按 `.vitepress/topics.json` 递归生成，标题取自一级标题；新增目录或文件后重启开发服务器。新增主题时同步更新首页。
 
-运动科学 (Exercise Science)：运动生理学、训练方法、跑步专项、营养补剂、生物力学、可穿戴技术、人群专项研究。
+## 工具与检查
 
-**核心来源：** 本仓库 `raw/github/relay-neuron/` 中的运动科学文献分析（已从 relay-neuron 合并，后续直接在 Atlas 维护）。
-
----
-
-## 目录结构
-
-```
-atlas/
-├── wiki/                     # Obsidian Vault
-│   ├── entities/             # 概念页面（按子域组织）
-│   │   └── exercise-science/
-│   │       ├── physiology/   # 运动生理学
-│   │       ├── training/     # 训练方法
-│   │       ├── running/      # 跑步专项
-│   │       ├── nutrition/    # 营养
-│   │       ├── supplements/  # 补剂（姜黄素/辅酶Q10）
-│   │       ├── biomechanics/ # 生物力学
-│   │       ├── technology/   # 可穿戴技术
-│   │       ├── population/   # 人群专项
-│   │       ├── obesity/      # 肥胖与代谢
-│   │       ├── health/       # 运动健康
-│   │       └── recovery/     # 恢复
-│   ├── sources/              # 源文档摘要
-│   ├── attachments/          # 图片/附件
-│   └── temporal/journal/     # 日记
-│
-├── AGENT.md                  # 本文件
-└── index.md                  # 全局导航
+```sh
+python3 scripts/atlas_coverage.py
+python3 scripts/ingest_relay_neuron.py --dry-run --batch raw/github/relay-neuron/research/biomechanics/
+npm ci
+npm run check:links
+npm run docs:build
+npm run check:dist
 ```
 
----
+覆盖率按路径估算，不能表明原文均已复核。导入工具默认预览，`--write` 将含原始正文的草稿写入忽略目录 `drafts/`。请人工筛选、核实并改写为摘要后再加入 `sources/`。`history/` 仅供追溯，旧脚本已停用。仓库可见的文件即使未发布到 Pages，也可能通过 GitHub 访问。
 
-## 页面类型规范
-
-### Entity 页面
-
-```yaml
----
-type: entity
-tags: [exercise-science, <subdomain>]
-created: YYYY-MM-DD
-updated: YYYY-MM-DD
-sources: [source-name]
----
-```
-
-### Source 页面
-
-```yaml
----
-type: source
-source-type: github | pdf | web
-title: "标题"
-created: YYYY-MM-DD
-summary: "一句话总结"
----
-```
-
-### Index 页面（模块导航）
-
-```yaml
----
-type: index
-tags: [exercise-science, <subdomain>]
-created: YYYY-MM-DD
----
-```
-
----
-
-## Ingest 工作流
-
-1. 用户将新来源放入本仓库 `raw/github/relay-neuron/research/`，或指定 PDF/网页
-2. LLM 读取来源内容
-3. 在 `wiki/sources/` 创建摘要页
-4. 在 `wiki/entities/exercise-science/<subdomain>/` 创建或更新实体页
-5. 更新对应 `*-index.md` 模块导航
-6. 更新 `wiki/home.md` 全局首页
-7. 追加 `wiki/log.md`
-
----
-
-## 命名规范
-
-- Entity: `wiki/entities/exercise-science/<subdomain>/<slug>.md`
-- Source: `wiki/sources/<source-name>.md`
-- Index: `wiki/<subdomain>-index.md`
-
----
-
-## 交叉引用
-
-- 每个 entity 页面至少 2 条 [[wikilinks]] 指向其他 entity
-- 相关 entity 互链
-- 禁止仅靠 index 串联的星形结构
-
----
-
-## Obsidian 配套
-
-- Vault 根目录：`wiki/`
-- 插件推荐：Templater, Dataview, QuickAdd
-
----
-
-## 理念
-
-> "LLM 负责总结、交叉引用、保持一致。人负责筛选来源、提出好问题、思考意义。"
->
-> Atlas — 解剖学寰椎（支撑身体）、图集（知识汇编）、阿特拉斯神（力量象征）。
+使用 Node 22 与 Python 3.10+。发布前检查 `.vitepress/dist/`，确保没有个人档案、测试样例、草稿或原始资料页面。部署由 `.github/workflows/deploy.yml` 独立完成。

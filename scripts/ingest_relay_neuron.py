@@ -1,72 +1,24 @@
 #!/usr/bin/env python3
 """ingest_relay_neuron.py — Ingest a relay-neuron task file into a source page.
 
-Atlas-specific ingest script, modeled on pyramid's `scripts/ingest_pdf.py`.
-
-Scope: ONLY the relay-neuron research archive under `raw/github/relay-neuron/`.
-Atlas has no PDF source layer; the source layer is Git LFS-tracked markdown
-research files. The liteparse-based ingest_pdf.py from pyramid doesn't apply.
-
-Workflow (one source page per task file):
-  1. Read `raw/github/relay-neuron/research/YYYY-MM-DD-task-X-X-<topic>.md`
-  2. Extract the title (first H1 or filename slug)
-  3. Compute `source-md5:` (md5 of the raw file body)
-  4. Write `wiki/sources/<slug>.md` with frontmatter:
-       type: source
-       source-type: github
-       owner: Sphinxes0o0
-       repo: relay-neuron
-       date: YYYY-MM-DD
-       size: small|medium|large
-       path: raw/github/relay-neuron/research/.../
-       source-md5: <md5>
-       summary: <one-liner from first paragraph>
-       tags: [exercise-science, <subdomain>]
-       created: <today>
-  5. Print path of generated source page
-
-Usage:
-  # Single file
-  python3 scripts/ingest_relay_neuron.py \
-      raw/github/relay-neuron/research/2026-05-13-task-1-1-environment-altitude-benefits.md
-
-  # Batch (recursive .md walk)
-  python3 scripts/ingest_relay_neuron.py --batch raw/github/relay-neuron/research/biomechanics/
-  python3 scripts/ingest_relay_neuron.py --batch raw/github/relay-neuron/  # whole corpus
-
-  # Dry-run (don't write, just show the plan)
-  python3 scripts/ingest_relay_neuron.py --dry-run --batch raw/github/relay-neuron/research/
-
-  # Force re-ingest (overwrite existing source pages and skip md5 dedup)
-  python3 scripts/ingest_relay_neuron.py --force --batch raw/github/relay-neuron/research/
-
-Dedup:
-  Each source page carries `source-md5:` in its frontmatter. Before writing
-  a new page, we scan wiki/sources/*.md and skip the file if any existing
-  page already has the same md5. With --force, dedup is bypassed (the
-  existing page is overwritten with the freshly-rendered body).
-
-Note (intentional, by Karpathy Simplicity First):
-  - One raw file → one source page (matches the existing skeleton). The
-    legacy 37 hand-written source pages already aggregate multiple raw
-    files per topic; they are NOT overwritten by --batch. Pass --force
-    if you really want to clobber them.
-  - The slug strips the date+task prefix; benefits/risks siblings get
-    distinct slugs (good — no collision in the common -benefits/-risks
-    pair pattern).
+Read raw files without changing them. Write drafts only; review and summarize
+before moving a file to sources/. Use --dry-run to preview and --force to
+bypass duplicate detection (a suffix avoids overwriting existing drafts).
 """
 
 from __future__ import annotations
 
 import argparse
 import hashlib
+import json
+from itertools import chain
 import re
 import sys
 from datetime import date
 from pathlib import Path
 
 ATLAS = Path(__file__).resolve().parent.parent
-SOURCES = ATLAS / "wiki" / "sources"
+SOURCES = ATLAS / "drafts"
 
 DATE_RE = re.compile(r"(\d{4}-\d{2}-\d{2})-(?:sub)?task-")
 # Allow ASCII lowercase + digits + CJK characters (U+4E00..U+9FFF) and
@@ -170,12 +122,9 @@ def find_duplicate_by_md5(raw_path: Path, md5: str) -> "Path | None":
 
     Returns the existing source page if a duplicate is found, else None.
     """
-    if not SOURCES.exists():
-        return None
-
     target_rel = str(raw_path.resolve().relative_to(ATLAS.resolve())) if raw_path.is_absolute() else str(raw_path)
 
-    for md in SOURCES.glob("*.md"):
+    for md in chain(SOURCES.glob("*.md"), (ATLAS / "sources").glob("*.md")):
         try:
             in_fm = False
             with open(md, encoding="utf-8") as f:
@@ -202,7 +151,7 @@ def find_duplicate_by_md5(raw_path: Path, md5: str) -> "Path | None":
 
 
 def _unique_outpath(slug: str) -> Path:
-    """Return wiki/sources/<slug>.md, appending -1, -2, ... on collision.
+    """Return drafts/<slug>.md, appending -1, -2, ... on collision.
 
     Two raw files with the same slug (e.g. foo.md and foo-SUPPLEMENT.md
     where both slugify to the same base) would otherwise silently
@@ -221,7 +170,7 @@ def _unique_outpath(slug: str) -> Path:
 
 
 def build_source_page(raw_path: Path) -> Path:
-    """Generate `wiki/sources/<slug>.md` from a raw relay-neuron file."""
+    """Generate `drafts/<slug>.md` from a raw relay-neuron file."""
     if not raw_path.exists():
         raise FileNotFoundError(raw_path)
     text = raw_path.read_text(encoding="utf-8", errors="ignore")
@@ -236,14 +185,14 @@ def build_source_page(raw_path: Path) -> Path:
     frontmatter = f"""---
 type: source
 source-type: github
-title: "relay-neuron / {raw_path.stem}"
+title: {json.dumps("relay-neuron / " + raw_path.stem, ensure_ascii=False)}
 owner: Sphinxes0o0
 repo: relay-neuron
 date: {d}
 size: {size}
 path: {rel}
 source-md5: {md5}
-summary: "{summary}"
+summary: {json.dumps(summary, ensure_ascii=False)}
 tags: [exercise-science, {domain}]
 created: {date.today().isoformat()}
 ---
@@ -361,7 +310,7 @@ def iter_batch(root: Path) -> list:
 
 def main() -> int:
     ap = argparse.ArgumentParser(
-        description="Ingest a relay-neuron research file (or batch) into wiki/sources/."
+        description="Ingest a relay-neuron research file (or batch) into drafts/."
     )
     ap.add_argument("path", nargs="?",
                     help="path to a single raw relay-neuron .md file")
@@ -375,8 +324,11 @@ def main() -> int:
                     help="cap number of files processed in --batch mode (default: 5, "
                          "safety net to prevent accidentally running on the whole corpus)")
     ap.add_argument("--force", action="store_true",
-                    help="overwrite existing source pages and bypass md5 dedup")
+                    help="create a new draft even if a duplicate exists")
     args = ap.parse_args()
+    if args.dry_run and args.write:
+        ap.error("--dry-run and --write are mutually exclusive")
+    args.dry_run = not args.write
 
     if not args.path and not args.batch:
         ap.print_help()
@@ -393,14 +345,6 @@ def main() -> int:
             print(f"ERR: --batch path is not a directory: {args.batch}", file=sys.stderr)
             return 1
         files = iter_batch(batch_dir)
-        if not args.write and not args.dry_run:
-            # Default to dry-run safety net when neither --write nor --dry-run
-            # is set: print the plan, don't write. Caller must opt-in with
-            # --write to actually create source pages. This prevents the
-            # classic "I forgot to pass --dry-run and now I ingested 2600
-            # files" footgun.
-            args.dry_run = True
-            print("  ℹ️  defaulting to --dry-run (pass --write to actually create source pages)", file=sys.stderr)
         if args.max_files and args.max_files > 0 and len(files) > args.max_files:
             print(f"  ℹ️  capping --batch from {len(files)} to --max-files={args.max_files} "
                   f"(raise --max-files to process more)", file=sys.stderr)
@@ -451,7 +395,7 @@ def main() -> int:
         print(f"  would_create:    {would_create}")
     else:
         print(f"  created:         {created}")
-    print(f"  skipped_dup:     {skipped_dup}  (md5 already in wiki/sources/)")
+    print(f"  skipped_dup:     {skipped_dup}  (already in drafts/ or sources/)")
     print(f"  errors:          {errors}")
 
     if errors:

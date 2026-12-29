@@ -1,10 +1,10 @@
 # Atlas — 运动科学知识库
 
-Atlas 统一维护 Relay Neuron 的原始研究资料与 Obsidian 知识库。
+Atlas 使用标准 Markdown 和 VitePress，独立发布到 [GitHub Pages](https://sphinxes0o0.github.io/atlas/)。技术文章见 [Notes](https://sphinxes0o0.github.io/notes/)。
 
 ## 阅读入口
 
-- [知识库首页](wiki/home.md)：按领域浏览概念、来源摘要和主题索引。
+- [首页](index.md) · [运动生理学](physiology/index.md) · [训练方法](training/index.md) · [来源摘要](sources/index.md)
 - [研究资料目录](raw/github/relay-neuron/research/README.md)：浏览原始研究文档。
 - [研究任务清单](raw/github/relay-neuron/RESEARCH_MASTER_LIST.md)：查看研究任务与完成情况。
 - [Relay Neuron 介绍](raw/github/relay-neuron/README.md)。
@@ -12,16 +12,22 @@ Atlas 统一维护 Relay Neuron 的原始研究资料与 Obsidian 知识库。
 
 ## 目录与维护
 
-- `raw/github/relay-neuron/`：Relay Neuron 原始资料及其配套配置。后续研究直接在此维护，无需再向独立仓库同步。
-- `wiki/`：概念页面、来源摘要、交叉引用与导航；在 Obsidian 中将此目录作为 Vault 打开。
-- `scripts/`：资料导入、覆盖率和知识库健康检查工具。
+各主题目录的 `index.md` 提供阅读入口，侧栏自动遍历 `.vitepress/topics.json` 登记的目录。`raw/` 是只读研究存档；`history/` 保存旧维护日志、工具、个人档案与测试样例。这些目录以及 `drafts/`、`scripts/` 和根目录维护文档均不发布到 Pages。仓库本身的可见性独立于站点。
 
-原始资料更新后，按维护指南同步相关知识库摘要与概念页。资料导入不代表已重新验证文献，也不会自动更新既有摘要。
+使用 Node.js 22（至少 22.12）与 Python 3.10+：
 
 ```sh
-python3 scripts/atlas_health.py
-python3 scripts/ingest_relay_neuron.py --dry-run --batch raw/github/relay-neuron/research/
+npm ci
+npm run docs:dev
+npm run check:links
+npm run docs:build
+npm run check:dist
+npm run docs:preview
 ```
+
+在 GitHub 的 Settings → Pages 中选择 **GitHub Actions**。推送到 `main` 或手动触发 `Deploy Atlas` 时，工作流检查链接和构建边界，仅上传 `.vitepress/dist/`，站点路径为 `/atlas/`。
+
+笔记用于学习，部分摘要尚未逐篇核对。涉及诊疗、补剂或伤后训练，请咨询专业人员。
 
 ## 仓库合并记录
 

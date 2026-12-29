@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""atlas_coverage.py — Report coverage of raw/github/relay-neuron/ against wiki/sources/.
+"""atlas_coverage.py — Report coverage of raw/github/relay-neuron/ against sources/.
 
 Atlas-specific variant of pyramid's pdf_coverage.py. Atlas has no raw/PDFs/;
 its sole source layer is `raw/github/relay-neuron/` (a research archive cloned
@@ -38,7 +38,7 @@ from typing import Dict, List, Set, Tuple
 
 ATLAS = Path(__file__).resolve().parent.parent
 RAW_GH = ATLAS / "raw" / "github" / "relay-neuron"
-SOURCES = ATLAS / "wiki" / "sources"
+SOURCES = ATLAS / "sources"
 
 PATH_RE = re.compile(r"^path:\s*(.+)$", re.M)
 TYPE_RE = re.compile(r"^type:\s*(\S+)", re.M)
@@ -62,7 +62,7 @@ def collect_raw_mds() -> Dict[Path, str]:
 
 
 def collect_source_pages() -> List[dict]:
-    """Return list of source-page descriptors parsed from wiki/sources/*.md."""
+    """Return list of source-page descriptors parsed from sources/*.md."""
     out: List[dict] = []
     if not SOURCES.exists():
         return out

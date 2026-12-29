@@ -1,0 +1,17 @@
+{
+  "name": "atlas",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.12.0" },
+  "scripts": {
+    "docs:dev": "vitepress dev",
+    "docs:build": "vitepress build",
+    "build": "npm run docs:build",
+    "docs:preview": "vitepress preview",
+    "check:links": "python3 scripts/atlas_health.py",
+    "check:dist": "python3 scripts/atlas_health.py --dist"
+  },
+  "devDependencies": {
+    "vitepress": "2.0.0-alpha.12"
+  }
+}
